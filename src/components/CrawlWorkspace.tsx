@@ -354,54 +354,132 @@ export default function CrawlWorkspace({
         }}
       />
 
-      {/* Top Navbar */}
-      <header className="border-b border-white/10 bg-[#07080d]/75 backdrop-blur-xl sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <motion.div
-            initial={{ opacity: 0, x: -12 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.35 }}
-            className="flex items-center gap-3"
+      {/* Floating Glassmorphic Navbar */}
+      <header className="sticky top-0 z-30 pt-3 px-4 sm:px-6">
+        <motion.div
+          initial={{ opacity: 0, y: -12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: "easeOut" }}
+          className="max-w-7xl mx-auto h-14 px-3.5 sm:px-5 rounded-2xl border border-white/10 bg-zinc-950/75 backdrop-blur-2xl shadow-2xl shadow-black/60 flex items-center justify-between gap-3 relative overflow-hidden"
+        >
+          {/* Subtle top highlight line */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-orange-400/50 to-transparent"
+          />
+
+          {/* Brand */}
+          <button
+            type="button"
+            onClick={() => setSelectedCrawl(null)}
+            className="flex items-center gap-2.5 text-left cursor-pointer group"
           >
             <motion.div
-              whileHover={{ rotate: 10, scale: 1.06 }}
-              transition={{ type: "spring", stiffness: 320, damping: 16 }}
-              className="h-9 w-9 rounded-xl bg-gradient-to-br from-orange-500 via-amber-500 to-rose-500 flex items-center justify-center shadow-lg shadow-orange-500/25"
+              whileHover={{ rotate: 12, scale: 1.08 }}
+              transition={{ type: "spring", stiffness: 340, damping: 16 }}
+              className="h-8 w-8 rounded-xl bg-gradient-to-br from-orange-500 via-amber-500 to-rose-500 flex items-center justify-center shadow-lg shadow-orange-500/25"
             >
-              <Flame className="h-4.5 w-4.5 text-zinc-950" />
+              <Flame className="h-4 w-4 text-zinc-950" />
             </motion.div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-semibold tracking-tight text-base text-white">
-                  CrawlIQ
-                </span>
-                <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium text-orange-300/90 bg-orange-500/10 border border-orange-500/25 rounded-full px-2.5 py-0.5">
-                  <Layers className="h-3 w-3" />
-                  Inspired by Firecrawl
-                </span>
-              </div>
-              <p className="text-[11px] text-zinc-400 hidden sm:block">
-                Web-to-Markdown • Structured JSON • Grounded Q&amp;A
-              </p>
+            <div className="flex items-center gap-2">
+              <span className="font-semibold tracking-tight text-sm sm:text-base text-white group-hover:text-orange-300 transition-colors">
+                CrawlIQ
+              </span>
+              <span className="hidden md:inline-flex items-center gap-1 text-[11px] font-medium text-orange-300/90 bg-orange-500/10 border border-orange-500/25 rounded-full px-2 py-0.5">
+                <Layers className="h-3 w-3" />
+                Firecrawl-inspired
+              </span>
             </div>
-          </motion.div>
+          </button>
 
-          <motion.div
-            initial={{ opacity: 0, x: 12 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.35 }}
-            className="flex items-center gap-3"
-          >
+          {/* Center Nav Pills */}
+          <nav className="hidden sm:flex items-center gap-1 p-1 rounded-xl bg-white/[0.04] border border-white/10">
+            <button
+              type="button"
+              onClick={() => setSelectedCrawl(null)}
+              className={`relative px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+                !selectedCrawl
+                  ? "text-white"
+                  : "text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              {!selectedCrawl && (
+                <motion.span
+                  layoutId="navPill"
+                  transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                  className="absolute inset-0 rounded-lg bg-white/10 border border-white/15"
+                />
+              )}
+              <span className="relative z-10 inline-flex items-center gap-1.5">
+                <Globe className="h-3.5 w-3.5 text-orange-400" />
+                3D Overview
+              </span>
+            </button>
+
+            {crawls.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!selectedCrawl && crawls[0]) {
+                    void selectCrawl(crawls[0]);
+                  }
+                }}
+                className={`relative px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+                  selectedCrawl
+                    ? "text-white"
+                    : "text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                {selectedCrawl && (
+                  <motion.span
+                    layoutId="navPill"
+                    transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                    className="absolute inset-0 rounded-lg bg-white/10 border border-white/15"
+                  />
+                )}
+                <span className="relative z-10 inline-flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5 text-sky-400" />
+                  Workspace
+                </span>
+              </button>
+            )}
+
+            <a
+              href="https://github.com/kr-subh/Web-Ass_8"
+              target="_blank"
+              rel="noreferrer"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-white transition inline-flex items-center gap-1"
+            >
+              GitHub
+              <ArrowUpRight className="h-3 w-3" />
+            </a>
+          </nav>
+
+          {/* Right Status + Action */}
+          <div className="flex items-center gap-2.5">
             <span
-              className={`inline-flex items-center gap-2 text-xs font-medium px-3 py-1.5 rounded-full border backdrop-blur-md ${providerBadge.cls}`}
+              className={`inline-flex items-center gap-2 text-[11px] sm:text-xs font-medium px-2.5 sm:px-3 py-1.5 rounded-full border backdrop-blur-md ${providerBadge.cls}`}
             >
               <span
                 className={`h-2 w-2 rounded-full ${providerBadge.dot} animate-pulse`}
               />
               {providerBadge.text}
             </span>
-          </motion.div>
-        </div>
+
+            {selectedCrawl && (
+              <motion.button
+                whileHover={{ scale: 1.03 }}
+                whileTap={{ scale: 0.97 }}
+                type="button"
+                onClick={() => setSelectedCrawl(null)}
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 text-zinc-950 text-xs font-semibold shadow-md shadow-orange-500/20 cursor-pointer"
+              >
+                <Zap className="h-3.5 w-3.5" />
+                New Crawl
+              </motion.button>
+            )}
+          </div>
+        </motion.div>
       </header>
 
       {/* Main Content */}
