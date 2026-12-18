@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+
+const emptySubscribe = () => () => {};
 import {
   AlertCircle,
   BookOpen,
@@ -275,6 +277,16 @@ export default function CrawlWorkspace({
           text: `AI: ${initialProvider.toUpperCase()} Ready`,
           cls: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
         };
+
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+
+  if (!isClient) {
+    return <div suppressHydrationWarning className="min-h-screen bg-zinc-950" />;
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-zinc-950 text-zinc-100">
