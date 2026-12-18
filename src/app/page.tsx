@@ -5,7 +5,12 @@ import CrawlWorkspace from "@/components/CrawlWorkspace";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const initialCrawls = await listCrawls(30);
+  let initialCrawls: Awaited<ReturnType<typeof listCrawls>> = [];
+  try {
+    initialCrawls = await listCrawls(30);
+  } catch {
+    initialCrawls = [];
+  }
   const initialProvider = detectAiProvider();
 
   return (

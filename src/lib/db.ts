@@ -92,6 +92,7 @@ async function getPgPool(): Promise<Pool> {
       connectionString,
       ssl: needsSsl ? { rejectUnauthorized: false } : undefined,
       max: 5,
+      connectionTimeoutMillis: 4000,
     });
   }
 
@@ -130,8 +131,13 @@ async function getPgPool(): Promise<Pool> {
     })();
   }
 
-  await globalForDb.__crawliqPgReady;
-  return globalForDb.__crawliqPg;
+  try {
+    await globalForDb.__crawliqPgReady;
+    return globalForDb.__crawliqPg;
+  } catch (err) {
+    globalForDb.__crawliqPgReady = undefined;
+    throw err;
+  }
 }
 
 interface CrawlRow {
@@ -194,12 +200,19 @@ function mapCrawlRow(row: CrawlRow): CrawlRecord {
 
 export async function listCrawls(limit = 30): Promise<CrawlRecord[]> {
   if (isPostgresConfigured()) {
-    const pool = await getPgPool();
-    const { rows } = await pool.query<CrawlRow>(
-      `SELECT * FROM crawls ORDER BY created_at DESC LIMIT $1`,
-      [limit]
-    );
-    return rows.map(mapCrawlRow);
+    try {
+      const pool = await getPgPool();
+      const { rows } = await pool.query<CrawlRow>(
+        `SELECT * FROM crawls ORDER BY created_at DESC LIMIT $1`,
+        [limit]
+      );
+      return rows.map(mapCrawlRow);
+    } catch (err) {
+      console.warn(
+        "[CrawlIQ] PostgreSQL unreachable, falling back to local SQLite:",
+        err instanceof Error ? err.message : err
+      );
+    }
   }
 
   const db = getSqliteDb();
@@ -212,12 +225,19 @@ export async function listCrawls(limit = 30): Promise<CrawlRecord[]> {
 
 export async function getCrawlById(id: string): Promise<CrawlRecord | null> {
   if (isPostgresConfigured()) {
-    const pool = await getPgPool();
-    const { rows } = await pool.query<CrawlRow>(
-      `SELECT * FROM crawls WHERE id = $1`,
-      [id]
-    );
-    return rows[0] ? mapCrawlRow(rows[0]) : null;
+    try {
+      const pool = await getPgPool();
+      const { rows } = await pool.query<CrawlRow>(
+        `SELECT * FROM crawls WHERE id = $1`,
+        [id]
+      );
+      return rows[0] ? mapCrawlRow(rows[0]) : null;
+    } catch (err) {
+      console.warn(
+        "[CrawlIQ] PostgreSQL unreachable, falling back to local SQLite:",
+        err instanceof Error ? err.message : err
+      );
+    }
   }
 
   const db = getSqliteDb();
@@ -248,31 +268,38 @@ export async function createCrawl(input: {
     : null;
 
   if (isPostgresConfigured()) {
-    const pool = await getPgPool();
-    await pool.query(
-      `INSERT INTO crawls (
-        id, url, domain, title, description, markdown,
-        word_count, reading_time_minutes, links_count, preset,
-        ai_summary, key_takeaways, structured_json, created_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-      [
-        input.id,
-        input.url,
-        input.domain,
-        input.title,
-        input.description,
-        input.markdown,
-        input.wordCount,
-        input.readingTimeMinutes,
-        input.linksCount,
-        input.preset,
-        input.aiSummary,
-        takeawaysStr,
-        structuredStr,
-        createdAt,
-      ]
-    );
-    return (await getCrawlById(input.id))!;
+    try {
+      const pool = await getPgPool();
+      await pool.query(
+        `INSERT INTO crawls (
+          id, url, domain, title, description, markdown,
+          word_count, reading_time_minutes, links_count, preset,
+          ai_summary, key_takeaways, structured_json, created_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+        [
+          input.id,
+          input.url,
+          input.domain,
+          input.title,
+          input.description,
+          input.markdown,
+          input.wordCount,
+          input.readingTimeMinutes,
+          input.linksCount,
+          input.preset,
+          input.aiSummary,
+          takeawaysStr,
+          structuredStr,
+          createdAt,
+        ]
+      );
+      return (await getCrawlById(input.id))!;
+    } catch (err) {
+      console.warn(
+        "[CrawlIQ] PostgreSQL unreachable, falling back to local SQLite:",
+        err instanceof Error ? err.message : err
+      );
+    }
   }
 
   const db = getSqliteDb();
@@ -317,14 +344,21 @@ export async function updateCrawlAi(
   const structuredStr = JSON.stringify(input.structuredJson);
 
   if (isPostgresConfigured()) {
-    const pool = await getPgPool();
-    await pool.query(
-      `UPDATE crawls
-       SET preset = $1, ai_summary = $2, key_takeaways = $3, structured_json = $4
-       WHERE id = $5`,
-      [input.preset, input.aiSummary, takeawaysStr, structuredStr, id]
-    );
-    return getCrawlById(id);
+    try {
+      const pool = await getPgPool();
+      await pool.query(
+        `UPDATE crawls
+         SET preset = $1, ai_summary = $2, key_takeaways = $3, structured_json = $4
+         WHERE id = $5`,
+        [input.preset, input.aiSummary, takeawaysStr, structuredStr, id]
+      );
+      return getCrawlById(id);
+    } catch (err) {
+      console.warn(
+        "[CrawlIQ] PostgreSQL unreachable, falling back to local SQLite:",
+        err instanceof Error ? err.message : err
+      );
+    }
   }
 
   const db = getSqliteDb();
@@ -339,9 +373,16 @@ export async function updateCrawlAi(
 
 export async function deleteCrawl(id: string): Promise<boolean> {
   if (isPostgresConfigured()) {
-    const pool = await getPgPool();
-    const res = await pool.query(`DELETE FROM crawls WHERE id = $1`, [id]);
-    return (res.rowCount ?? 0) > 0;
+    try {
+      const pool = await getPgPool();
+      const res = await pool.query(`DELETE FROM crawls WHERE id = $1`, [id]);
+      return (res.rowCount ?? 0) > 0;
+    } catch (err) {
+      console.warn(
+        "[CrawlIQ] PostgreSQL unreachable, falling back to local SQLite:",
+        err instanceof Error ? err.message : err
+      );
+    }
   }
 
   const db = getSqliteDb();
@@ -360,18 +401,25 @@ interface QaRow {
 
 export async function listMessages(crawlId: string): Promise<QaMessage[]> {
   if (isPostgresConfigured()) {
-    const pool = await getPgPool();
-    const { rows } = await pool.query<QaRow>(
-      `SELECT * FROM qa_messages WHERE crawl_id = $1 ORDER BY created_at ASC`,
-      [crawlId]
-    );
-    return rows.map((row) => ({
-      id: row.id,
-      crawlId: row.crawl_id,
-      role: row.role,
-      content: row.content,
-      createdAt: row.created_at,
-    }));
+    try {
+      const pool = await getPgPool();
+      const { rows } = await pool.query<QaRow>(
+        `SELECT * FROM qa_messages WHERE crawl_id = $1 ORDER BY created_at ASC`,
+        [crawlId]
+      );
+      return rows.map((row) => ({
+        id: row.id,
+        crawlId: row.crawl_id,
+        role: row.role,
+        content: row.content,
+        createdAt: row.created_at,
+      }));
+    } catch (err) {
+      console.warn(
+        "[CrawlIQ] PostgreSQL unreachable, falling back to local SQLite:",
+        err instanceof Error ? err.message : err
+      );
+    }
   }
 
   const db = getSqliteDb();
@@ -397,13 +445,20 @@ export async function addMessage(
   const createdAt = new Date().toISOString();
 
   if (isPostgresConfigured()) {
-    const pool = await getPgPool();
-    await pool.query(
-      `INSERT INTO qa_messages (id, crawl_id, role, content, created_at)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [id, crawlId, role, content, createdAt]
-    );
-    return { id, crawlId, role, content, createdAt };
+    try {
+      const pool = await getPgPool();
+      await pool.query(
+        `INSERT INTO qa_messages (id, crawl_id, role, content, created_at)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [id, crawlId, role, content, createdAt]
+      );
+      return { id, crawlId, role, content, createdAt };
+    } catch (err) {
+      console.warn(
+        "[CrawlIQ] PostgreSQL unreachable, falling back to local SQLite:",
+        err instanceof Error ? err.message : err
+      );
+    }
   }
 
   const db = getSqliteDb();
