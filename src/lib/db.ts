@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { Pool } from "pg";
 import type {
   CrawlRecord,
   ExtractionPreset,
@@ -12,10 +13,16 @@ import type {
 export type { CrawlRecord, ExtractionPreset, PageBrief, QaMessage };
 
 const globalForDb = globalThis as unknown as {
-  __crawliqDb?: DatabaseSync;
+  __crawliqSqlite?: DatabaseSync;
+  __crawliqPg?: Pool;
+  __crawliqPgReady?: Promise<void>;
 };
 
-function resolveDbPath(): string {
+function isPostgresConfigured(): boolean {
+  return Boolean(process.env.DATABASE_URL?.trim());
+}
+
+function resolveSqlitePath(): string {
   if (process.env.DATABASE_PATH) {
     return process.env.DATABASE_PATH;
   }
@@ -30,13 +37,12 @@ function resolveDbPath(): string {
   }
 }
 
-export function getDb(): DatabaseSync {
-  if (globalForDb.__crawliqDb) {
-    return globalForDb.__crawliqDb;
+function getSqliteDb(): DatabaseSync {
+  if (globalForDb.__crawliqSqlite) {
+    return globalForDb.__crawliqSqlite;
   }
 
-  const dbPath = resolveDbPath();
-  const db = new DatabaseSync(dbPath);
+  const db = new DatabaseSync(resolveSqlitePath());
   db.exec("PRAGMA journal_mode = WAL;");
   db.exec("PRAGMA foreign_keys = ON;");
 
@@ -71,8 +77,61 @@ export function getDb(): DatabaseSync {
     CREATE INDEX IF NOT EXISTS idx_qa_crawl_id ON qa_messages(crawl_id, created_at ASC);
   `);
 
-  globalForDb.__crawliqDb = db;
+  globalForDb.__crawliqSqlite = db;
   return db;
+}
+
+async function getPgPool(): Promise<Pool> {
+  if (!globalForDb.__crawliqPg) {
+    const connectionString = process.env.DATABASE_URL!.trim();
+    const needsSsl =
+      !connectionString.includes("localhost") &&
+      !connectionString.includes("127.0.0.1");
+
+    globalForDb.__crawliqPg = new Pool({
+      connectionString,
+      ssl: needsSsl ? { rejectUnauthorized: false } : undefined,
+      max: 5,
+    });
+  }
+
+  if (!globalForDb.__crawliqPgReady) {
+    const pool = globalForDb.__crawliqPg;
+    globalForDb.__crawliqPgReady = (async () => {
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS crawls (
+          id TEXT PRIMARY KEY,
+          url TEXT NOT NULL,
+          domain TEXT NOT NULL,
+          title TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          markdown TEXT NOT NULL,
+          word_count INTEGER NOT NULL DEFAULT 0,
+          reading_time_minutes INTEGER NOT NULL DEFAULT 1,
+          links_count INTEGER NOT NULL DEFAULT 0,
+          preset TEXT NOT NULL DEFAULT 'startup-research',
+          ai_summary TEXT,
+          key_takeaways TEXT NOT NULL DEFAULT '[]',
+          structured_json TEXT,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS qa_messages (
+          id TEXT PRIMARY KEY,
+          crawl_id TEXT NOT NULL REFERENCES crawls(id) ON DELETE CASCADE,
+          role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+          content TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_crawls_created_at ON crawls(created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_qa_crawl_id ON qa_messages(crawl_id, created_at ASC);
+      `);
+    })();
+  }
+
+  await globalForDb.__crawliqPgReady;
+  return globalForDb.__crawliqPg;
 }
 
 interface CrawlRow {
@@ -106,7 +165,10 @@ function mapCrawlRow(row: CrawlRow): CrawlRecord {
   let structuredJson: Record<string, unknown> | null = null;
   if (row.structured_json) {
     try {
-      structuredJson = JSON.parse(row.structured_json) as Record<string, unknown>;
+      structuredJson = JSON.parse(row.structured_json) as Record<
+        string,
+        unknown
+      >;
     } catch {
       structuredJson = null;
     }
@@ -119,9 +181,9 @@ function mapCrawlRow(row: CrawlRow): CrawlRecord {
     title: row.title,
     description: row.description,
     markdown: row.markdown,
-    wordCount: row.word_count,
-    readingTimeMinutes: row.reading_time_minutes,
-    linksCount: row.links_count,
+    wordCount: Number(row.word_count),
+    readingTimeMinutes: Number(row.reading_time_minutes),
+    linksCount: Number(row.links_count),
     preset: row.preset as ExtractionPreset,
     aiSummary: row.ai_summary,
     keyTakeaways,
@@ -130,8 +192,17 @@ function mapCrawlRow(row: CrawlRow): CrawlRecord {
   };
 }
 
-export function listCrawls(limit = 30): CrawlRecord[] {
-  const db = getDb();
+export async function listCrawls(limit = 30): Promise<CrawlRecord[]> {
+  if (isPostgresConfigured()) {
+    const pool = await getPgPool();
+    const { rows } = await pool.query<CrawlRow>(
+      `SELECT * FROM crawls ORDER BY created_at DESC LIMIT $1`,
+      [limit]
+    );
+    return rows.map(mapCrawlRow);
+  }
+
+  const db = getSqliteDb();
   const stmt = db.prepare(
     `SELECT * FROM crawls ORDER BY created_at DESC LIMIT ?`
   );
@@ -139,14 +210,23 @@ export function listCrawls(limit = 30): CrawlRecord[] {
   return rows.map(mapCrawlRow);
 }
 
-export function getCrawlById(id: string): CrawlRecord | null {
-  const db = getDb();
+export async function getCrawlById(id: string): Promise<CrawlRecord | null> {
+  if (isPostgresConfigured()) {
+    const pool = await getPgPool();
+    const { rows } = await pool.query<CrawlRow>(
+      `SELECT * FROM crawls WHERE id = $1`,
+      [id]
+    );
+    return rows[0] ? mapCrawlRow(rows[0]) : null;
+  }
+
+  const db = getSqliteDb();
   const stmt = db.prepare(`SELECT * FROM crawls WHERE id = ?`);
   const row = stmt.get(id) as unknown as CrawlRow | undefined;
   return row ? mapCrawlRow(row) : null;
 }
 
-export function createCrawl(input: {
+export async function createCrawl(input: {
   id: string;
   url: string;
   domain: string;
@@ -160,10 +240,42 @@ export function createCrawl(input: {
   aiSummary: string | null;
   keyTakeaways: string[];
   structuredJson: Record<string, unknown> | null;
-}): CrawlRecord {
-  const db = getDb();
+}): Promise<CrawlRecord> {
   const createdAt = new Date().toISOString();
+  const takeawaysStr = JSON.stringify(input.keyTakeaways);
+  const structuredStr = input.structuredJson
+    ? JSON.stringify(input.structuredJson)
+    : null;
 
+  if (isPostgresConfigured()) {
+    const pool = await getPgPool();
+    await pool.query(
+      `INSERT INTO crawls (
+        id, url, domain, title, description, markdown,
+        word_count, reading_time_minutes, links_count, preset,
+        ai_summary, key_takeaways, structured_json, created_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [
+        input.id,
+        input.url,
+        input.domain,
+        input.title,
+        input.description,
+        input.markdown,
+        input.wordCount,
+        input.readingTimeMinutes,
+        input.linksCount,
+        input.preset,
+        input.aiSummary,
+        takeawaysStr,
+        structuredStr,
+        createdAt,
+      ]
+    );
+    return (await getCrawlById(input.id))!;
+  }
+
+  const db = getSqliteDb();
   const stmt = db.prepare(`
     INSERT INTO crawls (
       id, url, domain, title, description, markdown,
@@ -184,15 +296,15 @@ export function createCrawl(input: {
     input.linksCount,
     input.preset,
     input.aiSummary,
-    JSON.stringify(input.keyTakeaways),
-    input.structuredJson ? JSON.stringify(input.structuredJson) : null,
+    takeawaysStr,
+    structuredStr,
     createdAt
   );
 
-  return getCrawlById(input.id)!;
+  return (await getCrawlById(input.id))!;
 }
 
-export function updateCrawlAi(
+export async function updateCrawlAi(
   id: string,
   input: {
     preset: ExtractionPreset;
@@ -200,27 +312,39 @@ export function updateCrawlAi(
     keyTakeaways: string[];
     structuredJson: Record<string, unknown>;
   }
-): CrawlRecord | null {
-  const db = getDb();
+): Promise<CrawlRecord | null> {
+  const takeawaysStr = JSON.stringify(input.keyTakeaways);
+  const structuredStr = JSON.stringify(input.structuredJson);
+
+  if (isPostgresConfigured()) {
+    const pool = await getPgPool();
+    await pool.query(
+      `UPDATE crawls
+       SET preset = $1, ai_summary = $2, key_takeaways = $3, structured_json = $4
+       WHERE id = $5`,
+      [input.preset, input.aiSummary, takeawaysStr, structuredStr, id]
+    );
+    return getCrawlById(id);
+  }
+
+  const db = getSqliteDb();
   const stmt = db.prepare(`
     UPDATE crawls
     SET preset = ?, ai_summary = ?, key_takeaways = ?, structured_json = ?
     WHERE id = ?
   `);
-
-  stmt.run(
-    input.preset,
-    input.aiSummary,
-    JSON.stringify(input.keyTakeaways),
-    JSON.stringify(input.structuredJson),
-    id
-  );
-
+  stmt.run(input.preset, input.aiSummary, takeawaysStr, structuredStr, id);
   return getCrawlById(id);
 }
 
-export function deleteCrawl(id: string): boolean {
-  const db = getDb();
+export async function deleteCrawl(id: string): Promise<boolean> {
+  if (isPostgresConfigured()) {
+    const pool = await getPgPool();
+    const res = await pool.query(`DELETE FROM crawls WHERE id = $1`, [id]);
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  const db = getSqliteDb();
   const stmt = db.prepare(`DELETE FROM crawls WHERE id = ?`);
   const result = stmt.run(id);
   return Number(result.changes) > 0;
@@ -234,8 +358,23 @@ interface QaRow {
   created_at: string;
 }
 
-export function listMessages(crawlId: string): QaMessage[] {
-  const db = getDb();
+export async function listMessages(crawlId: string): Promise<QaMessage[]> {
+  if (isPostgresConfigured()) {
+    const pool = await getPgPool();
+    const { rows } = await pool.query<QaRow>(
+      `SELECT * FROM qa_messages WHERE crawl_id = $1 ORDER BY created_at ASC`,
+      [crawlId]
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      crawlId: row.crawl_id,
+      role: row.role,
+      content: row.content,
+      createdAt: row.created_at,
+    }));
+  }
+
+  const db = getSqliteDb();
   const stmt = db.prepare(
     `SELECT * FROM qa_messages WHERE crawl_id = ? ORDER BY created_at ASC`
   );
@@ -249,14 +388,25 @@ export function listMessages(crawlId: string): QaMessage[] {
   }));
 }
 
-export function addMessage(
+export async function addMessage(
   id: string,
   crawlId: string,
   role: "user" | "assistant",
   content: string
-): QaMessage {
-  const db = getDb();
+): Promise<QaMessage> {
   const createdAt = new Date().toISOString();
+
+  if (isPostgresConfigured()) {
+    const pool = await getPgPool();
+    await pool.query(
+      `INSERT INTO qa_messages (id, crawl_id, role, content, created_at)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [id, crawlId, role, content, createdAt]
+    );
+    return { id, crawlId, role, content, createdAt };
+  }
+
+  const db = getSqliteDb();
   const stmt = db.prepare(`
     INSERT INTO qa_messages (id, crawl_id, role, content, created_at)
     VALUES (?, ?, ?, ?, ?)

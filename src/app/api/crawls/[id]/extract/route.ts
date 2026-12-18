@@ -8,7 +8,7 @@ export async function POST(
 ) {
   try {
     const { id } = await context.params;
-    const crawl = getCrawlById(id);
+    const crawl = await getCrawlById(id);
     if (!crawl) {
       return NextResponse.json({ error: "Crawl not found" }, { status: 404 });
     }
@@ -27,7 +27,7 @@ export async function POST(
       customFields: body.customFields,
     });
 
-    const updated = updateCrawlAi(id, {
+    const updated = await updateCrawlAi(id, {
       preset: "startup-research",
       aiSummary: crawl.aiSummary ?? "",
       keyTakeaways: crawl.keyTakeaways,

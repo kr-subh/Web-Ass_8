@@ -6,11 +6,11 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const crawl = getCrawlById(id);
+  const crawl = await getCrawlById(id);
   if (!crawl) {
     return NextResponse.json({ error: "Crawl not found" }, { status: 404 });
   }
-  const messages = listMessages(id);
+  const messages = await listMessages(id);
   return NextResponse.json({ crawl, messages });
 }
 
@@ -19,7 +19,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const deleted = deleteCrawl(id);
+  const deleted = await deleteCrawl(id);
   if (!deleted) {
     return NextResponse.json({ error: "Crawl not found" }, { status: 404 });
   }

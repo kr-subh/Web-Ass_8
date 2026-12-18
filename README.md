@@ -59,7 +59,7 @@ Modern researchers, founders, and developers spend hours manually reading messy 
 | :--- | :--- |
 | **Frontend** | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Lucide Icons |
 | **Backend** | Next.js Route Handlers (`src/app/api/*`) |
-| **Database** | SQLite via Node.js built-in `node:sqlite` (`crawls` & `qa_messages` tables) |
+| **Database** | PostgreSQL (`pg` — Supabase / Neon / Render) with local SQLite fallback |
 | **Crawler / Parser** | `fetch` + `cheerio` + `turndown` |
 | **AI Integration** | Google Gemini (`gemini-2.5-flash`), OpenAI (`gpt-4o-mini`), or Groq (`llama-3.3-70b-versatile`) |
 | **Testing** | Node.js built-in test runner (`node:test`) |

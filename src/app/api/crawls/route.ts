@@ -10,7 +10,7 @@ import { createCrawl, listCrawls } from "@/lib/db";
 
 export async function GET() {
   try {
-    const crawls = listCrawls(30);
+    const crawls = await listCrawls(30);
     return NextResponse.json({ crawls });
   } catch (err) {
     return NextResponse.json(
@@ -72,7 +72,7 @@ export async function POST(req: Request) {
       custom: "custom",
     };
 
-    const saved = createCrawl({
+    const saved = await createCrawl({
       id: randomUUID(),
       url: crawled.url,
       domain: crawled.domain,

@@ -9,7 +9,7 @@ export async function POST(
 ) {
   try {
     const { id } = await context.params;
-    const crawl = getCrawlById(id);
+    const crawl = await getCrawlById(id);
     if (!crawl) {
       return NextResponse.json({ error: "Crawl not found" }, { status: 404 });
     }
@@ -23,7 +23,7 @@ export async function POST(
       );
     }
 
-    const history = listMessages(id);
+    const history = await listMessages(id);
     const answer = await answerPageQuestion({
       url: crawl.url,
       title: crawl.title,
@@ -32,10 +32,10 @@ export async function POST(
       history,
     });
 
-    addMessage(randomUUID(), id, "user", question);
-    addMessage(randomUUID(), id, "assistant", answer);
+    await addMessage(randomUUID(), id, "user", question);
+    await addMessage(randomUUID(), id, "assistant", answer);
 
-    const messages = listMessages(id);
+    const messages = await listMessages(id);
     return NextResponse.json({ messages });
   } catch (err) {
     return NextResponse.json(

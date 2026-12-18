@@ -4,8 +4,8 @@ import CrawlWorkspace from "@/components/CrawlWorkspace";
 
 export const dynamic = "force-dynamic";
 
-export default function HomePage() {
-  const initialCrawls = listCrawls(30);
+export default async function HomePage() {
+  const initialCrawls = await listCrawls(30);
   const initialProvider = detectAiProvider();
 
   return (
