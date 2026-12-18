@@ -65,6 +65,13 @@ export async function POST(req: Request) {
       }),
     ]);
 
+    const presetMap: Record<SchemaPreset, "startup-research" | "article-notes" | "product-specs" | "custom"> = {
+      startup: "startup-research",
+      article: "article-notes",
+      product: "product-specs",
+      custom: "custom",
+    };
+
     const saved = createCrawl({
       id: randomUUID(),
       url: crawled.url,
@@ -73,10 +80,12 @@ export async function POST(req: Request) {
       description: crawled.description,
       markdown: crawled.markdown,
       wordCount: crawled.wordCount,
-      links: crawled.links,
-      brief,
-      structuredData,
-      schemaPreset: preset,
+      readingTimeMinutes: crawled.readingTimeMinutes,
+      linksCount: crawled.linksCount,
+      preset: presetMap[preset],
+      aiSummary: brief.summary,
+      keyTakeaways: brief.keyTakeaways,
+      structuredJson: structuredData,
     });
 
     return NextResponse.json({ crawl: saved }, { status: 201 });

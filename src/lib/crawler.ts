@@ -1,6 +1,16 @@
 import * as cheerio from "cheerio";
 import TurndownService from "turndown";
-import type { CrawlResult } from "./types.ts";
+export interface CrawlResult {
+  url: string;
+  domain: string;
+  title: string;
+  description: string;
+  markdown: string;
+  wordCount: number;
+  readingTimeMinutes: number;
+  linksCount: number;
+  links: Array<{ text: string; href: string }>;
+}
 
 const MAX_HTML_BYTES = 2 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 12_000;
@@ -32,7 +42,7 @@ function isPrivateIpv4(hostname: string): boolean {
 
 export function validatePublicUrl(rawUrl: string): URL {
   const trimmed = rawUrl.trim();
-  const normalized = /^https?:\/\//i.test(trimmed)
+  const normalized = trimmed.includes("://")
     ? trimmed
     : `https://${trimmed}`;
 
@@ -77,10 +87,19 @@ export function htmlToCleanMarkdown(
     "";
 
   const uniqueLinks = new Set<string>();
+  const links: Array<{ text: string; href: string }> = [];
   $("a[href]").each((_, el) => {
     const href = $(el).attr("href")?.trim();
     if (href && !href.startsWith("#") && !href.startsWith("javascript:")) {
-      uniqueLinks.add(href);
+      if (!uniqueLinks.has(href)) {
+        uniqueLinks.add(href);
+        if (links.length < 25) {
+          links.push({
+            text: $(el).text().trim() || href,
+            href,
+          });
+        }
+      }
     }
   });
 
@@ -121,6 +140,7 @@ export function htmlToCleanMarkdown(
     wordCount: words,
     readingTimeMinutes,
     linksCount: uniqueLinks.size,
+    links,
   };
 }
 
@@ -176,6 +196,7 @@ export async function crawlUrl(rawUrl: string): Promise<CrawlResult> {
       wordCount: words,
       readingTimeMinutes: Math.max(1, Math.ceil(words / 200)),
       linksCount: 0,
+      links: [],
     };
   }
 
@@ -190,5 +211,20 @@ export async function crawlUrl(rawUrl: string): Promise<CrawlResult> {
     url: finalUrl,
     domain,
     ...extracted,
+  };
+}
+
+export const crawlWebpage = crawlUrl;
+
+export function parseHtmlToMarkdown(
+  html: string,
+  baseUrl: URL | string
+) {
+  const urlStr = typeof baseUrl === "string" ? baseUrl : baseUrl.toString();
+  const parsed = new URL(urlStr);
+  return {
+    url: urlStr,
+    domain: parsed.hostname.replace(/^www\./, ""),
+    ...htmlToCleanMarkdown(html, urlStr),
   };
 }

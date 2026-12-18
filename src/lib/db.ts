@@ -2,7 +2,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { CrawlRecord, ExtractionPreset, QaMessage } from "./types.ts";
+import type {
+  CrawlRecord,
+  ExtractionPreset,
+  PageBrief,
+  QaMessage,
+} from "./types.ts";
+
+export type { CrawlRecord, ExtractionPreset, PageBrief, QaMessage };
 
 const globalForDb = globalThis as unknown as {
   __crawliqDb?: DatabaseSync;

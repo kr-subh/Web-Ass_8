@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { answerPageQuestion } from "@/lib/ai";
-import { addQaMessage, getCrawlById, getQaMessages } from "@/lib/db";
+import { addMessage, getCrawlById, listMessages } from "@/lib/db";
 
 export async function POST(
   req: Request,
@@ -23,7 +23,7 @@ export async function POST(
       );
     }
 
-    const history = getQaMessages(id);
+    const history = listMessages(id);
     const answer = await answerPageQuestion({
       url: crawl.url,
       title: crawl.title,
@@ -32,10 +32,10 @@ export async function POST(
       history,
     });
 
-    addQaMessage(randomUUID(), id, "user", question);
-    addQaMessage(randomUUID(), id, "assistant", answer);
+    addMessage(randomUUID(), id, "user", question);
+    addMessage(randomUUID(), id, "assistant", answer);
 
-    const messages = getQaMessages(id);
+    const messages = listMessages(id);
     return NextResponse.json({ messages });
   } catch (err) {
     return NextResponse.json(

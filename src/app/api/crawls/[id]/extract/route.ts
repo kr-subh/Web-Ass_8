@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { extractStructuredData, type SchemaPreset } from "@/lib/ai";
-import { getCrawlById, updateCrawlStructured } from "@/lib/db";
+import { getCrawlById, updateCrawlAi } from "@/lib/db";
 
 export async function POST(
   req: Request,
@@ -27,7 +27,12 @@ export async function POST(
       customFields: body.customFields,
     });
 
-    const updated = updateCrawlStructured(id, preset, structured);
+    const updated = updateCrawlAi(id, {
+      preset: "startup-research",
+      aiSummary: crawl.aiSummary ?? "",
+      keyTakeaways: crawl.keyTakeaways,
+      structuredJson: structured,
+    });
     return NextResponse.json({ crawl: updated });
   } catch (err) {
     return NextResponse.json(
